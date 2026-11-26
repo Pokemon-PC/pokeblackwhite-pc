@@ -71,32 +71,34 @@ bilingue, `tools/package.py` adapté.
 Reste : défaut de l'overlay ci-dessus, chambre -> premier combat, sauvegarde
 et rechargement, Blanche (en compilation), test en français, paquet.
 
-## Où j'en suis (2026-11-26, publication de l'état en cours)
+## Où j'en suis (2026-11-26, soir)
 
-Noire anglaise : nouvelle partie jusqu'à l'arrivée sur le terrain 3D
-(Renouet) en code traduit ; plantage vers la frame 12 850 (défaut de
-traduction à trouver, tout-interprété passe : chambre, Bianca et Tcheren).
-Blanche : écran titre (Zekrom) en tout-interprété ; en code traduit,
-plantage à la frame 13. Noire française : même plantage à la frame 13.
+| Version | Atteint en code traduit |
+|---|---|
+| Noire EN | titre, nouvelle partie, Renouet en 3D, chambre (Bianca, Tcheren, boîte cadeau), ~20 800 |
+| Noire FR | titre (« Version Noire »), textes en français, terrain 3D |
+| Blanche EN | titre (Zekrom), terrain 3D |
 
-Dernière correction (traduite, **compilation en cours, non testée**) : dans
-pokeblack, des appels écrivent un nom avec une autre casse que sa définition
-(`bl FUN_0202FDC4` / `FUN_0202fdc4:`) ; le traducteur prenait alors l'adresse
-écrite dans le nom, celle de Noire anglaise, fausse pour Blanche et pour les
-ROM françaises. Désormais : recherche insensible à la casse, et toute adresse
-tirée d'un nom passe par la carte d'adresses (`to_target`). Aussi corrigé :
-l'ITCM n'est plus déplacée par `waddr.py` (identique dans les 4 ROM).
-Contrôle : `tools/recomp/wcheck.py` (littéraux trouvés dans la ROM visée).
+Corrigé depuis la publication : cibles d'appel lues dans l'instruction de la
+ROM visée (12 741 appels de Blanche étaient faux d'après les noms), ITCM
+jamais déplacée, pile des appels de l'interpréteur (un retour vers du code
+qu'il a appelé lui-même reste interprété), fragments appelés via
+l'interpréteur. Paquet joueur testé : `dist/PokemonNoire-PC-<date>.zip`
+(17,7 Mio, exe 59 Mio avec code EN + FR) ; depuis un dossier neuf, il trouve
+la ROM par `rom_dir`, choisit la langue de Windows et affiche le titre.
 
-Prochaines étapes, dans l'ordre :
-1. `tools/build_all.sh white` et `black`, puis tester Blanche EN et Noire FR
-   jusqu'au titre (`tools/run_test.sh`, `PBW_LANG=fr`).
-2. Plantage de Noire EN vers 12 850 : `PBW_ITRACE=1` (trace commune des
-   fonctions traduites « C0DEC0DE » et des instructions interprétées), puis
-   `tools/bisect.sh` avec `tests/explore1.spec`.
-3. Chambre -> premier combat -> sauvegarde et rechargement (nouveaux `.spec`).
-4. Paquets joueur (`tools/package.py`), essai de la manette et du son par
-   l'utilisateur.
+Défaut ouvert : en code traduit, plantage vers la frame 20 800 quand le
+joueur parle près de la boîte cadeau (`tests/explore3.spec`) ; le mode tout
+interprété passe (99 600 frames). La trace (`PBW_ITRACE=1`) montre du code
+interprété qui reprend après `bl FUN_0202A9F4` dans FUN_0202A4B4 (traduit) :
+le retour n'a pas été reconnu comme la fin de l'appel natif. Piste : retours
+d'une course d'interprète lancée par une fonction traduite entrée par un saut
+(lr périmé). La bissection d'adresses est inutilisable ici (zones
+interprétées trop lentes pour atteindre la frame) : essayer une bissection
+par fichier ou une trace différentielle.
+
+Ensuite : choix du starter, premier combat, sauvegarde/rechargement,
+paquet de Blanche (`-DPBW_VERSION=white`), essai manette et son.
 
 ## Commandes
 
