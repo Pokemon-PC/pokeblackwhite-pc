@@ -1,0 +1,13 @@
+build/
+dist/
+__pycache__/
+*.nds
+*.sav
+*.tmp
+*.log
+*.bmp
+*.png
+*.wav
+*.raw
+*.bin
+config.ini

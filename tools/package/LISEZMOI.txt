@@ -1,0 +1,75 @@
+{JEU} - version PC (non officielle)
+=============================================
+(English below)
+
+Ce programme fait tourner {JEU} nativement sur PC (Windows 10/11,
+64 bits), sans emulateur. Il ne contient AUCUNE donnee du jeu : il lit tout
+(images, sons, textes, cartes) dans VOTRE propre copie du jeu.
+
+Ce qu'il faut
+-------------
+Votre ROM de {JEU} (fichier .nds), en francais (code jeu {CODE}F) ou en
+anglais (version USA/Europe, code {CODE}O). La langue du jeu est celle de la
+ROM utilisee.
+
+Installation
+------------
+1. Decompressez ce dossier ou vous voulez.
+2. Mettez votre ROM a cote de {EXE}.exe (le nom du fichier n'a pas
+   d'importance : elle est reconnue par son contenu),
+   OU indiquez son dossier dans config.ini :
+       rom_dir = D:\Jeux\roms
+3. Lancez {EXE}.exe.
+
+Langue
+------
+Dans config.ini : language = auto (langue de Windows), fr ou en. Si vous
+avez les deux ROM, celle de cette langue est utilisee ; sinon, l'autre.
+
+Commandes
+---------
+Clavier :
+  X = A        Z = B        S = X        A = Y
+  Q = L        W = R        Entree = Start
+  Maj droite ou Retour arriere = Select
+  Fleches = croix directionnelle
+  Souris (clic gauche) sur l'ecran du bas = ecran tactile
+Manette (Xbox, PlayStation, Switch...) :
+  bouton du bas = A, droite = B, haut = X, gauche = Y,
+  gachettes / boutons de tranche = L et R, Start, Select (Back),
+  croix ou stick gauche = directions.
+
+Sauvegarde
+----------
+La partie est enregistree (menu du jeu > Sauvegarder) dans {EXE}.sav
+(jeu en anglais) ou {EXE}_fr.sav (jeu en francais), a cote de l'exe.
+Gardez une copie de ce fichier pour ne pas perdre votre partie.
+
+En cas de probleme
+------------------
+Le fichier {EXE}.log (a cote de l'exe) decrit ce qui s'est passe. Si
+le jeu s'arrete, une fenetre l'indique.
+
+Limites connues
+---------------
+- Pas de fonctions sans fil (Wi-Fi, C-Gear, echanges, Pokemon Dream World).
+- Version en cours de developpement : voir la page du projet.
+
+=============================================
+{JEU_EN} - PC version (unofficial)
+
+Runs {JEU_EN} natively on PC (Windows 10/11, 64-bit), without an emulator.
+It contains NO game data: everything is read from YOUR own copy of the game.
+
+You need your {JEU_EN} ROM (.nds), English (USA/Europe, game code {CODE}O)
+or French ({CODE}F). Put it next to {EXE}.exe, or write its folder in
+config.ini (rom_dir = D:\Games\roms), then run {EXE}.exe.
+Language: config.ini, language = auto (Windows language), fr or en.
+Keys: X = A, Z = B, S = X, A = Y, Q = L, W = R, Enter = Start,
+Right Shift / Backspace = Select, arrows; mouse on the bottom screen = touch.
+Gamepads (Xbox, PlayStation, Switch...) work too.
+Saves: {EXE}.sav (English game) / {EXE}_fr.sav (French game), next to the
+exe. Problems: see {EXE}.log. No wireless features.
+
+Ce projet n'est ni produit ni approuve par Nintendo, Game Freak ou
+The Pokemon Company. Pokemon est une marque de ses detenteurs respectifs.
