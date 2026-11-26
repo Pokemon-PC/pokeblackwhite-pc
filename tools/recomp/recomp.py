@@ -364,6 +364,7 @@ HLE = {
 }
 
 ROM_CALL = None          # (file id, insn) -> target of the call in the ROM (--rom)
+STATS = []               # calls whose name gives another target than the ROM
 SEQUENTIAL = False       # addresses from sizes (White 2), see parse_file
 SEQ_RESYNC = 0x1000      # a bigger gap between computed and named address: new region
 SEQ_CHECK = None         # list collecting (label, named address, computed address)
@@ -614,6 +615,20 @@ class FuncGen:
                     t = self.resolve(name, self.fileid, tmode)
                     self.cond_wrap(ins, [f"LR = 0x{ret:08X}u;", f"{t}; return;"])
                     return
+            # the target the ROM's own instruction encodes (true for every
+            # ROM, whatever the names say), when the ROM is given
+            rtgt = ROM_CALL(self.fileid, ins) if ROM_CALL else None
+            if rtgt is not None:
+                t = self.resolve_addr(rtgt, self.fileid, True)
+                if STATS is not None:
+                    try:
+                        t2 = self.resolve(name, self.fileid, tmode, True)
+                    except Untranslatable:
+                        t2 = None
+                    if t2 != t:
+                        STATS.append(f"{self.cname}@{ins.addr:08X} {name}: name -> {t2}, ROM -> {t}")
+                self.cond_wrap(ins, [f"LR = 0x{ret:08X}u;", f"{t};"])
+                return
             try:
                 t = self.resolve(name, self.fileid, tmode, True)
             except Untranslatable:
@@ -1260,6 +1275,7 @@ def main():
     glob_names = {}
     by_addr_main = {}                  # address | thumb -> C name (static module)
     by_addr_file = defaultdict(dict)   # file -> {address | thumb: C name}
+    not_whole_addr = set()             # address | thumb of pieces of functions
     for fid, fs in files.items():
         for f in fs:
             cn = cname_for(fid, f["name"])
@@ -1267,6 +1283,8 @@ def main():
                 glob_names[f["name"]] = cn
             if f["addr"] is not None and f["name"] not in HLE:
                 k = f["addr"] | (1 if f["thumb"] else 0)
+                if not frame_safe(f):
+                    not_whole_addr.add(k)
                 by_addr_file[fid][k] = cn
                 if is_main(fid):
                     by_addr_main[k] = cn
@@ -1282,8 +1300,11 @@ def main():
     for fid in files:
         module_files[MODULE_OF[fid]].append(fid)
 
-    def resolve_addr(addr, fileid):
-        """a call to an absolute address (| 1: Thumb)"""
+    def resolve_addr(addr, fileid, call=False):
+        """a call to an absolute address (| 1: Thumb); a call to a piece of a
+        function (not whole) is interpreted"""
+        if call and addr in not_whole_addr:
+            return f"call_addr(0x{addr:08X}u)"
         if addr in by_addr_main:
             return by_addr_main[addr] + "()"
         for f2 in module_files[MODULE_OF.get(fileid, -1)]:
@@ -1502,6 +1523,10 @@ def main():
     pct = 100.0 * (total_ins - total_unimpl) / max(1, total_ins)
     print(f"{len(files)} files, {len(decls)} functions, {total_ins} instructions, "
           f"{total_unimpl} untranslated ({pct:.3f}% translated), {raw_funcs} functions end in raw bytes")
+    if STATS:
+        print(f"{len(STATS)} calls: the name gives another target than the ROM (ROM used), e.g.:")
+        for l in STATS[:8]:
+            print("   ", l)
     for k, v in sorted(reasons.items(), key=lambda kv: -kv[1])[:20]:
         print(f"  {v:6d}  {k}")
 

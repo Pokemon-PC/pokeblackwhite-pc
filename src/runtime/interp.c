@@ -125,6 +125,10 @@ typedef struct {
     u32 ret;         /* stop when control reaches this address */
     u32 rsp;         /* ... or leaves the stack frame that started at this sp */
     int done;
+    /* return addresses of the calls made inside this run (interpreted
+     * callees): a jump to one of them is a return, never a call */
+    u32 calls[64];
+    int ncalls;
 } Ix;
 
 /* a write to pc: decides where execution goes on.
@@ -137,6 +141,16 @@ static void jump(Ix *x, u32 target, int kind) {
     if ((x->ret & ~1u) == a) {
         x->done = 1;
         return;
+    }
+    if (kind != J_CALL && kind != J_B) {
+        for (int k = x->ncalls - 1; k >= 0 && k >= x->ncalls - 8; k--) {
+            if ((x->calls[k] & ~1u) == a) {
+                x->ncalls = k;                  /* returning (maybe past a few frames) */
+                x->thumb = target & 1;
+                x->pc = a;
+                return;
+            }
+        }
     }
     /* a return (pop/ldr pc, bx) with the frame popped: back to the C caller,
      * even when lr was stale (translated code that branched into raw bytes
@@ -163,6 +177,13 @@ static void jump(Ix *x, u32 target, int kind) {
         fn();
         jump(x, back, J_B);
         return;
+    }
+    if (kind == J_CALL) {
+        if (x->ncalls == 64) {
+            memmove(x->calls, x->calls + 1, 63 * sizeof x->calls[0]);
+            x->ncalls = 63;
+        }
+        x->calls[x->ncalls++] = LR;
     }
     if (a <= x->pc) {
         LOOP_TICK();
@@ -776,6 +797,7 @@ static void run(u32 addr, u32 ret, u32 rsp) {
     x.pc = addr & ~1u;
     x.ret = ret;
     x.rsp = rsp;
+    x.ncalls = 0;
     if ((addr & ~1u) == (ret & ~1u)) {
         return;                       /* a jump straight to the return address */
     }
