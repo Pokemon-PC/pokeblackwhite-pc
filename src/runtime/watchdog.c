@@ -125,7 +125,11 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *ep) {
         if (from < 0) {
             from = getenv("PBW_WATCHFROM") ? atol(getenv("PBW_WATCHFROM")) : 0;
         }
-        if (gFrame >= (u32)from && sWatchHits++ < 40) {
+        static long maxhits = -1;
+        if (maxhits < 0) {
+            maxhits = getenv("PBW_WATCHMAX") ? atol(getenv("PBW_WATCHMAX")) : 40;
+        }
+        if (gFrame >= (u32)from && sWatchHits++ < maxhits) {
             rt_log("WATCH %08X = %08X at frame %u; game r0=%08X r1=%08X r2=%08X r3=%08X sp=%08X lr=%08X",
                    sWatchAddr, *(volatile u32 *)(uintptr_t)sWatchAddr, gFrame, R(0), R(1), R(2), R(3), R(13), R(14));
             CONTEXT c = *ep->ContextRecord;

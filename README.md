@@ -91,6 +91,9 @@ et `LISEZMOI.txt` (français et anglais) ; jamais de ROM ni de sauvegarde
   `build/pc/shots_<nom>` (`tools/bmp2png.py` pour les lire), journal
   symbolisé en cas d'arrêt ; touches scriptées par `PBW_KEYS`
   (`tools/keys.py tests/<x>.spec`), horloge fixe `PBW_RTC`.
+- `PBW_EXIT_AT=frame` : quitter à cette frame (sauvegarde écrite) ;
+  `tests/save1.spec` puis `tests/reload1.spec` (avec `PBW_KEEP_SAVE=1`)
+  testent la sauvegarde et le rechargement (voir `tests/README.md`).
 - `PBW_INTERPALL=1` : tout le jeu interprété (référence pour savoir si un
   bug vient de la traduction).
 - `PBW_INTERP_RANGE=lo-hi` et `tools/bisect.sh` : trouver la fonction mal

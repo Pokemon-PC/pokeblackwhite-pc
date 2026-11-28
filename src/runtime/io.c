@@ -196,6 +196,16 @@ void time_advance_line(void) {
     if (sLine >= LINES) {
         sLine = 0;
         gFrame++;
+        /* PBW_EXIT_AT=frame: scripted tests stop there (the save is written
+         * at exit) */
+        static long sExitAt = -1;
+        if (sExitAt < 0) {
+            sExitAt = getenv("PBW_EXIT_AT") ? atol(getenv("PBW_EXIT_AT")) : 0;
+        }
+        if (sExitAt && gFrame >= (u32)sExitAt) {
+            rt_log("PBW_EXIT_AT: frame %u reached", gFrame);
+            exit(0);
+        }
     }
     REG16(0x04000006) = (u16)sLine;
     gx_fifo_irq();

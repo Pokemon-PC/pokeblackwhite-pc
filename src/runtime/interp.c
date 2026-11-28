@@ -26,7 +26,7 @@ int interp_hook(u32 pc, u32 *next);       /* game.c: replaced routines */
 
 u64 gInterpCount;
 /* PBW_ITRACE=1: the last interpreted instructions (pc, r0-r4, sp, lr), shown on a crash */
-#define ITRACE_N 1024
+#define ITRACE_N 16384
 int gITrace;
 static u32 gIRing[ITRACE_N][8];
 static unsigned gIPos;
@@ -167,8 +167,12 @@ static void jump(Ix *x, u32 target, int kind) {
     extern int gInterpAll;
     int whole = 0;
     void (*fn)(void) = (kind == J_B || gInterpAll) ? NULL : dispatch_find2(target, &whole);
-    if (fn && kind != J_CALL && !whole) {
-        fn = NULL;                       /* a piece of a function: its frame is ours, interpreted */
+    if (fn && !whole) {
+        /* a piece of a function: its frame is ours, interpreted. Also for a
+         * bl: from Thumb it is often a long branch inside the function (the
+         * pieces pop the frame of the code that branched; called natively,
+         * the interpreter would go on after the bl with that frame gone) */
+        fn = NULL;
     }
     if (fn) {
         /* a translated function: called natively, then back to its return

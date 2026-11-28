@@ -403,6 +403,8 @@ class FuncGen:
     resolve_addr_fn = None   # absolute target address -> C call
     to_target = staticmethod(lambda ad, ov: ad)   # Black address -> this ROM's (main())
     group = {}               # function or inner label -> pieces of one cut function
+    pieces = set()           # functions that pop a frame they did not push (frame_safe 0)
+    cross_cont = set()       # first functions of a file that continue the previous file's last one
 
     def __init__(self, f, cname, resolver, fileid):
         self.f = f
@@ -591,7 +593,14 @@ class FuncGen:
             # mode of the target: bl keeps it, blx switches
             tmode = (1 if T else 0) if op == "bl" else (0 if T else 1)
             if name.startswith("__abs_"):
+                # a call written as bytes (White): its target was decoded
+                # from the disassembly's bytes at the disassembly's address;
+                # for another ROM (French) the bytes and the address differ:
+                # the ROM's own instruction at this ROM's address
                 tgt = int(name[6:], 16)
+                rtgt = ROM_CALL(self.fileid, ins) if ROM_CALL else None
+                if rtgt is not None:
+                    tgt = rtgt
                 self.cond_wrap(ins, [f"LR = 0x{ret:08X}u;", f"{self.resolve_addr(tgt, self.fileid)};"])
                 return
             if name in self.rawlabels:
@@ -606,6 +615,15 @@ class FuncGen:
             # to the start of such a continuation; the stack frame is the caller's
             # (only between the pieces of one function the disassembler cut)
             same_group = FuncGen.group.get(name) is not None and                 FuncGen.group.get(name) == FuncGen.group.get(self.f["name"])
+            # from the rest of a function cut across asm files to another
+            # piece of it (FUN_02015580 -> FUN_02014D90: the function's start
+            # is raw bytes, so its pieces are not grouped): a long branch too
+            long_piece = (T and op == "bl" and name != self.f["name"] and name in FuncGen.pieces
+                          and self.f["name"] in FuncGen.cross_cont)
+            if long_piece:
+                t = self.resolve(name, self.fileid, tmode)
+                self.cond_wrap(ins, [f"LR = 0x{ret:08X}u;", f"{t}; return;"])
+                return
             if T and op == "bl" and same_group:
                 if name == self.f["name"] and name in FuncGen.continuations:
                     self.cond_wrap(ins, [f"LR = 0x{ret:08X}u;", "LOOP_TICK();",
@@ -647,7 +665,12 @@ class FuncGen:
             return
         if op == "bx":
             n = reg(a[0])
-            if n == 14 or n in self.popped:
+            if n == 15:
+                # "bx pc": on to the next word in ARM (a veneer: Thumb stub
+                # then an ARM "ldr ip, =target ; bx ip"); lr kept, a tail jump
+                tgt = (ins.addr + (4 if T else 8)) & ~3
+                self.cond_wrap(ins, [f"call_addr(0x{tgt:08X}u); return;"])
+            elif n == 14 or n in self.popped:
                 self.cond_wrap(ins, ["return;"])
             else:
                 self.cond_wrap(ins, [f"call_addr(R({n})); return;"])
@@ -1079,7 +1102,14 @@ class FuncGen:
         if nxt and not self.f.get("raw"):
             na, nt = self.f.get("next_addr"), self.f.get("next_thumb")
             if nt == self.f["thumb"] or na is None:
-                self.emit(f"{nxt}();  /* falls through into the next function */")
+                if self.lr_dirty:
+                    # after calls, lr is stale (the address after the last
+                    # bl, often inside the next piece's own loop): the piece
+                    # gets this frame's return address, as for a branch
+                    self.uses_ret = True
+                    self.emit(f"LR = ret_; {nxt}();  /* falls through into the next function */")
+                else:
+                    self.emit(f"{nxt}();  /* falls through into the next function */")
             else:
                 # the "next function" is in the other mode: the disassembler
                 # cut this one in two; the bytes that follow are interpreted
@@ -1249,6 +1279,41 @@ def main():
         MODULE_OF[fid] = ov
         files[fid] = parse_file(path)
 
+    # pokeblack cuts its asm files anywhere, sometimes inside a function
+    # (FUN_020185B0 = push + one instruction at the end of unk_02017FB0.s, the
+    # rest at the start of unk_020185B4.s): the last function of a file that
+    # runs off its end goes on in the next file of the same module, when that
+    # one starts exactly at the next instruction
+    cross_next = {}                    # (file, function) -> (next file, its first function)
+    order = defaultdict(list)
+    for fid in files:
+        order[MODULE_OF[fid]].append(fid)
+    for fids in order.values():
+        for j in range(len(fids) - 1):
+            fa, fb = files[fids[j]], files[fids[j + 1]]
+            if not fa or not fb:
+                continue
+            last, first = fa[-1], fb[0]
+            if last.get("raw") or first["addr"] is None or not ends_open(last):
+                continue
+            li = next((it[1] for it in reversed(last["items"]) if it[0] == "insn"), None)
+            if li is None or li.addr is None:
+                continue
+            size = 2 if li.thumb else 4
+            if li.thumb and li.op in ("bl", "blx") and li.args and li.args[0].strip().lower() not in REGS:
+                size = 4
+            if li.addr + size != first["addr"]:
+                continue
+            cross_next[(fids[j], last["name"])] = (fids[j + 1], first)
+            FuncGen.cross_cont.add(first["name"])
+            if last["thumb"] and first["thumb"]:
+                fi = next((it[1] for it in first["items"] if it[0] == "insn"), None)
+                if fi is not None and fi.op not in ("push", "stm"):
+                    FuncGen.continuations.add(first["name"])
+    print(f"functions continued in the next file: {len(cross_next)}")
+    for (fa_, na_), (fb_, nf_) in cross_next.items():
+        print(f"  {fa_}:{na_} -> {fb_}:{nf_['name']} (0x{nf_['addr']:08X})")
+
     for fid, fs in files.items():
         labs = FuncGen.file_labels.setdefault(fid, {})
         for f in fs:
@@ -1269,7 +1334,7 @@ def main():
             if f["name"] not in FuncGen.continuations:
                 gid += 1
             for k in [f["name"]] + [it[1] for it in f["items"] if it[0] == "label"]:
-                FuncGen.group.setdefault(k, (fid, gid))
+                FuncGen.group.setdefault(k, gid)   # gid is global: pieces cut across files share it
     print(f"split-off continuations: {len(FuncGen.continuations)}")
 
     glob_names = {}
@@ -1285,6 +1350,7 @@ def main():
                 k = f["addr"] | (1 if f["thumb"] else 0)
                 if not frame_safe(f):
                     not_whole_addr.add(k)
+                    FuncGen.pieces.add(f["name"])
                 by_addr_file[fid][k] = cn
                 if is_main(fid):
                     by_addr_main[k] = cn
@@ -1450,6 +1516,11 @@ def main():
             f["next"] = cname_for(fid, fs[i + 1]["name"]) if i + 1 < len(fs) else None
             f["next_addr"] = fs[i + 1]["addr"] if i + 1 < len(fs) else None
             f["next_thumb"] = fs[i + 1]["thumb"] if i + 1 < len(fs) else None
+            if i + 1 == len(fs) and (fid, f["name"]) in cross_next:
+                nfid, nf = cross_next[(fid, f["name"])]
+                f["next"] = cname_for(nfid, nf["name"])
+                f["next_addr"] = nf["addr"]
+                f["next_thumb"] = nf["thumb"]
         chunks = [fs[i:i + a.chunk] for i in range(0, len(fs), a.chunk)]
         for ci, chunk in enumerate(chunks):
             lines = ['#include "cpu.h"', '#include "rc_decls.h"', ""]
